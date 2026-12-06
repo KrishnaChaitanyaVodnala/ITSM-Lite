@@ -49,7 +49,7 @@ def apply_ai_classification(db: Session, ticket_id: int, category: str, priority
         return None
     ticket.category = category
     ticket.priority = priority
-    ticket.ai_classifier = True
+    ticket.ai_classified = True
     db.commit()
     db.refresh(ticket)
     return ticket

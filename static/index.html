@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ITSM-Lite · AI-Powered Ticket System</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <style>
+        .priority-critical {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fca5a5;
+        }
+
+        .priority-high {
+            background: #fff7ed;
+            color: #ea580c;
+            border: 1px solid #fdba74;
+        }
+
+        .priority-medium {
+            background: #fefce8;
+            color: #ca8a04;
+            border: 1px solid #fde047;
+        }
+
+        .priority-low {
+            background: #f0fdf4;
+            color: #16a34a;
+            border: 1px solid #86efac;
+        }
+
+        .status-open {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .status-in_progress {
+            background: #fdf4ff;
+            color: #9333ea;
+        }
+
+        .status-resolved {
+            background: #f0fdf4;
+            color: #16a34a;
+        }
+
+        .ai-badge {
+            background: #ede9fe;
+            color: #6d28d9;
+            border: 1px solid #c4b5fd;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-50 text-gray-800 min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+        <div>
+            <h1 class="text-xl font-semibold text-gray-900">ITSM-Lite</h1>
+            <p class="text-xs text-gray-400 mt-0.5">AI-Powered IT Support Ticket System</p>
+        </div>
+        <div id="statsBar" class="flex gap-4 text-sm text-gray-500"></div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-6 py-8">
+
+        <!-- Create Ticket Form -->
+        <section class="bg-white border border-gray-200 rounded-xl p-6 mb-8">
+            <h2 class="text-sm font-semibold text-gray-700 mb-4">Submit New Ticket</h2>
+            <div class="flex flex-col gap-3">
+                <input id="newTitle" type="text" placeholder="Ticket title (e.g. Cannot access VPN)"
+                    class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+                <textarea id="newDesc" rows="3" placeholder="Describe the issue in detail..."
+                    class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 resize-none"></textarea>
+                <div class="flex items-center gap-3">
+                    <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                        <input type="checkbox" id="autoClassify" checked class="rounded" />
+                        Auto-classify with AI on submit
+                    </label>
+                    <button onclick="createTicket()"
+                        class="ml-auto bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors">
+                        Submit Ticket
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Filter Bar -->
+        <div class="flex gap-2 mb-4 flex-wrap">
+            <button onclick="loadTickets()"
+                class="text-xs px-3 py-1.5 rounded-full border border-gray-300 bg-white hover:bg-gray-50">All</button>
+            <button onclick="loadTickets('open')"
+                class="text-xs px-3 py-1.5 rounded-full border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100">Open</button>
+            <button onclick="loadTickets('in_progress')"
+                class="text-xs px-3 py-1.5 rounded-full border border-purple-300 bg-purple-50 text-purple-700">In
+                Progress</button>
+            <button onclick="loadTickets('resolved')"
+                class="text-xs px-3 py-1.5 rounded-full border border-green-300 bg-green-50 text-green-700">Resolved</button>
+        </div>
+
+        <!-- Ticket List -->
+        <div id="ticketList" class="flex flex-col gap-3"></div>
+        <div id="emptyState" class="hidden text-center text-gray-400 py-16 text-sm">
+            No tickets found. Submit one above ↑
+        </div>
+        <div id="loadingState" class="text-center text-gray-400 py-8 text-sm">Loading tickets...</div>
+
+    </main>
+
+    <script>
+        const API = '';  // same origin
+
+        // Utilities
+        function priorityClass(p) {
+            return `priority-${p} text-xs font-medium px-2 py-0.5 rounded-full`;
+        }
+        function statusClass(s) {
+            return `status-${s} text-xs font-medium px-2 py-0.5 rounded-full`;
+        }
+        function fmt(dt) {
+            if (!dt) return '—';
+            return new Date(dt + 'Z').toLocaleString('en-IN', {
+                day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+            });
+        }
+
+        // Render one ticket card 
+        function ticketCard(t) {
+            const aiTag = t.ai_classified
+                ? `<span class="ai-badge text-xs px-2 py-0.5 rounded-full font-medium">✦ AI classified</span>`
+                : `<span class="text-xs text-gray-400">Unclassified</span>`;
+
+            return `
+        <div class="bg-white border border-gray-200 rounded-xl p-5" id="ticket-${t.id}">
+          <div class="flex items-start justify-between gap-4 mb-2">
+            <div>
+              <span class="text-xs text-gray-400 font-mono">#${t.id}</span>
+              <h3 class="text-sm font-semibold text-gray-900 mt-0.5">${escHtml(t.title)}</h3>
+            </div>
+            <div class="flex flex-wrap gap-1.5 items-center shrink-0">
+              <span class="${priorityClass(t.priority)}">${t.priority}</span>
+              <span class="${statusClass(t.status)}">${t.status.replace('_', ' ')}</span>
+              ${aiTag}
+            </div>
+          </div>
+
+          <p class="text-xs text-gray-500 mb-3 leading-relaxed">${escHtml(t.description)}</p>
+
+          <div class="text-xs text-gray-400 mb-3">
+            Category: <strong class="text-gray-600">${t.category}</strong>
+            &nbsp;·&nbsp; Submitted: ${fmt(t.created_at)}
+          </div>
+
+          <div class="flex gap-2 flex-wrap">
+            <button onclick="classify(${t.id})"
+              class="text-xs px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-medium transition-colors"
+              id="classify-btn-${t.id}">
+              ✦ Classify with AI
+            </button>
+            <select onchange="updateStatus(${t.id}, this.value)"
+              class="text-xs px-2 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white hover:border-gray-300 focus:outline-none">
+              <option value="">Update status...</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="resolved">Resolved</option>
+            </select>
+            <button onclick="deleteTicket(${t.id})"
+              class="text-xs px-3 py-1.5 rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors ml-auto">
+              Delete
+            </button>
+          </div>
+        </div>`;
+        }
+
+        function escHtml(str) {
+            const d = document.createElement('div');
+            d.textContent = str;
+            return d.innerHTML;
+        }
+
+        // Load tickets
+        async function loadTickets(status = '') {
+            document.getElementById('loadingState').classList.remove('hidden');
+            document.getElementById('ticketList').innerHTML = '';
+            document.getElementById('emptyState').classList.add('hidden');
+
+            const url = status ? `/tickets?status=${status}` : `/tickets`;
+            const res = await fetch(url);
+            const tickets = await res.json();
+
+            document.getElementById('loadingState').classList.add('hidden');
+
+            if (tickets.length === 0) {
+                document.getElementById('emptyState').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('ticketList').innerHTML =
+                tickets.slice().reverse().map(ticketCard).join('');
+
+            updateStats(tickets);
+        }
+
+        function updateStats(tickets) {
+            const open = tickets.filter(t => t.status === 'open').length;
+            const critical = tickets.filter(t => t.priority === 'critical').length;
+            const aiDone = tickets.filter(t => t.ai_classified).length;
+            document.getElementById('statsBar').innerHTML = `
+                <div class="text-center"><div class="font-semibold text-gray-800">${tickets.length}</div><div class="text-xs text-gray-400">Total</div></div>
+                <div class="text-center"><div class="font-semibold text-blue-600">${open}</div><div class="text-xs text-gray-400">Open</div></div>
+                <div class="text-center"><div class="font-semibold text-red-600">${critical}</div><div class="text-xs text-gray-400">Critical</div></div>
+                <div class="text-center"><div class="font-semibold text-indigo-600">${aiDone}</div><div class="text-xs text-gray-400">AI Classified</div></div>
+            `;
+        }
+
+        // Create ticket
+        async function createTicket() {
+            const title = document.getElementById('newTitle').value.trim();
+            const desc = document.getElementById('newDesc').value.trim();
+            const autoClassify = document.getElementById('autoClassify').checked;
+
+            if (!title || !desc) { alert('Title and description are required.'); return; }
+
+            const res = await fetch('/tickets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, description: desc })
+            });
+            const ticket = await res.json();
+
+            document.getElementById('newTitle').value = '';
+            document.getElementById('newDesc').value = '';
+
+            if (autoClassify) {
+                await classify(ticket.id);
+            } else {
+                await loadTickets();
+            }
+        }
+
+        // Classify
+        async function classify(id) {
+            const btn = document.getElementById(`classify-btn-${id}`);
+            if (btn) { btn.textContent = '⏳ Classifying...'; btn.disabled = true; }
+
+            try {
+                const res = await fetch(`/tickets/${id}/classify`, { method: 'POST' });
+                if (!res.ok) {
+                    const err = await res.json();
+                    alert(`Classification failed: ${err.detail}`);
+                }
+            } finally {
+                await loadTickets();
+            }
+        }
+
+        // Update status
+        async function updateStatus(id, newStatus) {
+            if (!newStatus) return;
+            await fetch(`/tickets/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: newStatus })
+            });
+            await loadTickets();
+        }
+
+        // Delete
+        async function deleteTicket(id) {
+            if (!confirm(`Delete ticket #${id}?`)) return;
+            await fetch(`/tickets/${id}`, { method: 'DELETE' });
+            await loadTickets();
+        }
+
+        // Init
+        loadTickets();
+    </script>
+</body>
+
+</html>
